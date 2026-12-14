@@ -1,9 +1,9 @@
 /* Service worker: makes the app installable and work offline.
    When you change files, bump the version number below so phones get the update. */
-const VERSION = "turbo-v1";
+const VERSION = "turbo-v2";
 const FILES = [
   "./", "index.html", "css/style.css", "js/config.js", "js/products.js", "js/app.js",
-  "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"
+  "js/i18n.js", "manifest.webmanifest", "images/logo.png", "icons/icon-192.png", "icons/icon-512.png"
 ];
 
 self.addEventListener("install", (e) => {

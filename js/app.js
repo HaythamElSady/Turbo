@@ -1,11 +1,41 @@
 /* Turbo store app — you normally don't need to edit this file.
-   Store settings live in js/config.js and products in js/products.js. */
+   Settings: js/config.js · Products: js/products.js · Words/translations: js/i18n.js */
 (function () {
   "use strict";
 
-  const S = window.STORE, PRODUCTS = window.PRODUCTS, CATS = window.CATEGORIES;
+  const S = window.STORE, PRODUCTS = window.PRODUCTS, CATS = window.CATEGORIES, TEXT = window.TEXT;
   const $ = (sel, el = document) => el.querySelector(sel);
   const app = $("#app");
+
+  /* ---------- Storage ---------- */
+  const store = {
+    get: (k, d) => { try { return JSON.parse(localStorage.getItem("turbo_" + k)) ?? d; } catch { return d; } },
+    set: (k, v) => localStorage.setItem("turbo_" + k, JSON.stringify(v))
+  };
+
+  /* ---------- Language ---------- */
+  function initialLang() {
+    const saved = store.get("lang", null);
+    if (saved === "ar" || saved === "en") return saved;
+    if (S.defaultLanguage === "ar" || S.defaultLanguage === "en") return S.defaultLanguage;
+    return (navigator.language || "").toLowerCase().startsWith("ar") ? "ar" : "en";
+  }
+  let lang = initialLang();
+  const t = (key, vars = {}) => (TEXT[lang][key] ?? TEXT.en[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
+  const L = (v) => (v && typeof v === "object" ? v[lang] ?? v.en : v);         // pick language from {en, ar}
+  const pName = (p) => (lang === "ar" && p.nameAr) || p.name;
+  const pDesc = (p) => (lang === "ar" && p.descriptionAr) || p.description;
+  const cName = (c) => (lang === "ar" && c.nameAr) || c.name;
+  const carName = (b) => (lang === "ar" && S.carBrandsAr && S.carBrandsAr[b]) || b;
+
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    document.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
+    $("#langBtn").textContent = lang === "ar" ? "EN" : "ع";
+    $("#langBtn").setAttribute("aria-label", lang === "ar" ? "Switch to English" : "التحويل للعربية");
+    document.title = L(S.name);
+  }
 
   /* ---------- Icons ---------- */
   const ICONS = {
@@ -27,9 +57,10 @@
     cart: '<path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2"/><circle cx="10" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/>',
     receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
-    wa: '<path d="M3 21l1.6-4.7A8.5 8.5 0 1 1 8 19.6z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8a4 4 0 0 1-2.3-2.3l.8-1-1-2z"/>'
+    wa: '<path d="M3 21l1.6-4.7A8.5 8.5 0 1 1 8 19.6z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8a4 4 0 0 1-2.3-2.3l.8-1-1-2z"/>',
+    fb: '<path d="M15 3h-2.5A3.5 3.5 0 0 0 9 6.5V10H6.5v3.5H9V21h3.5v-7.5H15l.5-3.5h-3V7a1 1 0 0 1 1-1H15z"/>'
   };
-  const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ICONS.star}</svg>`;
+  const icon = (n, cls = "") => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${cls}">${ICONS[n] || ICONS.star}</svg>`;
 
   const GRADS = {
     engine: ["#ff5a1f", "#7a1f0a"], brakes: ["#ef4444", "#5b0f12"], filters: ["#0ea5e9", "#0b3550"],
@@ -39,30 +70,28 @@
 
   /* ---------- Helpers ---------- */
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const money = (n) => `${Number(n).toLocaleString("en-US")} <small>${esc(S.currency)}</small>`;
-  const moneyText = (n) => `${Number(n).toLocaleString("en-US")} ${S.currency}`;
+  const num = (n) => Number(n).toLocaleString("en-US");
+  const money = (n) => `${num(n)} <small>${esc(L(S.currency))}</small>`;
+  const moneyText = (n) => `${num(n)} ${L(S.currency)}`;
   const byId = (id) => PRODUCTS.find((p) => p.id === id);
   const catOf = (p) => CATS.find((c) => c.id === p.category) || { icon: "star", name: "" };
-  const store = {
-    get: (k, d) => { try { return JSON.parse(localStorage.getItem("turbo_" + k)) ?? d; } catch { return d; } },
-    set: (k, v) => localStorage.setItem("turbo_" + k, JSON.stringify(v))
-  };
+  const cityLabel = (en) => { const c = S.cities.find((x) => x.en === en); return c ? L(c) : en; };
 
   function thumb(p) {
     const g = GRADS[p.category] || ["#475569", "#1e293b"];
     const bg = `background: radial-gradient(circle at 30% 25%, ${g[0]}, ${g[1]} 75%)`;
     const inner = p.image
-      ? `<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy">`
+      ? `<img src="${esc(p.image)}" alt="${esc(pName(p))}" loading="lazy">`
       : `<div class="art">${icon(catOf(p).icon)}</div>`;
     return `<div class="thumb" style="${bg}">${inner}</div>`;
   }
 
   function toast(msg) {
-    const t = $("#toast");
-    t.textContent = msg;
-    t.classList.add("show");
+    const el = $("#toast");
+    el.textContent = msg;
+    el.classList.add("show");
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => t.classList.remove("show"), 1800);
+    toast._t = setTimeout(() => el.classList.remove("show"), 1800);
   }
 
   /* ---------- Cart ---------- */
@@ -85,7 +114,7 @@
     if (!p || p.stock <= 0) return;
     cart[id] = Math.min((cart[id] || 0) + qty, p.stock);
     saveCart();
-    toast("Added to cart ✓");
+    toast(t("added"));
   }
   function setQty(id, qty) {
     const p = byId(id);
@@ -102,16 +131,16 @@
     const off = p.oldPrice ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
     return `
       <article class="card">
-        <a href="#/p/${esc(p.id)}" aria-label="${esc(p.name)}">
+        <a href="#/p/${esc(p.id)}" aria-label="${esc(pName(p))}">
           ${thumb(p)}
-          ${out ? '<span class="tag out">Out of stock</span>' : off ? `<span class="tag">-${off}%</span>` : ""}
+          ${out ? `<span class="tag out">${t("outOfStock")}</span>` : off ? `<span class="tag">-${off}%</span>` : ""}
         </a>
         <div class="body">
           <span class="brand">${esc(p.brand)}</span>
-          <a href="#/p/${esc(p.id)}" class="name">${esc(p.name)}</a>
+          <a href="#/p/${esc(p.id)}" class="name">${esc(pName(p))}</a>
           <div class="row">
             <div class="price">${p.oldPrice ? `<span class="old">${moneyText(p.oldPrice)}</span>` : ""}${money(p.price)}</div>
-            <button class="add" data-add="${esc(p.id)}" ${out ? "disabled" : ""} aria-label="Add ${esc(p.name)} to cart">${icon("plus")}</button>
+            <button class="add" data-add="${esc(p.id)}" ${out ? "disabled" : ""} aria-label="${esc(t("addAria", { name: pName(p) }))}">${icon("plus")}</button>
           </div>
         </div>
       </article>`;
@@ -119,56 +148,77 @@
 
   function filtered() {
     const q = filters.q.trim().toLowerCase();
-    return PRODUCTS.filter((p) =>
-      (filters.cat === "all" || p.category === filters.cat) &&
-      (filters.car === "all" || p.fits.includes(filters.car) || p.fits.includes("All")) &&
-      (!q || [p.name, p.brand, p.description, catOf(p).name, ...p.fits].join(" ").toLowerCase().includes(q))
-    );
+    return PRODUCTS.filter((p) => {
+      if (filters.cat !== "all" && p.category !== filters.cat) return false;
+      if (filters.car !== "all" && !p.fits.includes(filters.car) && !p.fits.includes("All")) return false;
+      if (!q) return true;
+      const c = catOf(p);
+      const hay = [p.name, p.nameAr, p.brand, p.description, p.descriptionAr, c.name, c.nameAr, ...p.fits, ...p.fits.map((f) => S.carBrandsAr?.[f])];
+      return hay.join(" ").toLowerCase().includes(q);
+    });
   }
 
   function gridHTML() {
     const list = filtered();
-    if (!list.length) return `<div class="empty"><div class="big">${icon("search")}</div><h3>No parts found</h3><p>Try another search, category or car brand.</p></div>`;
+    if (!list.length) return `<div class="empty"><div class="big">${icon("search")}</div><h3>${t("noResultsT")}</h3><p>${t("noResultsP")}</p></div>`;
     return `<div class="grid">${list.map(productCard).join("")}</div>`;
+  }
+
+  function resultsTitle() {
+    const c = CATS.find((x) => x.id === filters.cat);
+    return `${c ? cName(c) : t("allProducts")}${filters.car !== "all" ? " · " + carName(filters.car) : ""} (${filtered().length})`;
+  }
+
+  function footer() {
+    return `
+      <footer class="footer">
+        <img src="images/logo.png" alt="${esc(L(S.name))}">
+        <p class="tag-line">${esc(L(S.tagline))}</p>
+        <div class="social">
+          ${S.facebook ? `<a class="fb" href="${esc(S.facebook)}" target="_blank" rel="noopener">${icon("fb")} ${t("followFb")}</a>` : ""}
+          ${S.whatsapp ? `<a class="wa" href="https://wa.me/${esc(S.whatsapp)}" target="_blank" rel="noopener">${icon("wa")} ${t("chatWa")}</a>` : ""}
+        </div>
+      </footer>`;
   }
 
   function renderHome(focusSearch) {
     const deals = PRODUCTS.filter((p) => p.oldPrice && p.stock > 0);
+    const plain = filters.cat === "all" && filters.car === "all" && !filters.q;
     app.innerHTML = `
       <div class="view">
         ${focusSearch ? "" : `
         <section class="hero">
-          <div class="hero-art">${icon("tire")}</div>
-          <h1>Everything your car needs.</h1>
-          <p>${esc(S.tagline)}</p>
+          <h1>${t("heroTitle")}</h1>
+          <p>${t("heroSub")}</p>
           <div class="perks">
-            <span class="pill">${icon("cash")} Pay on delivery</span>
-            <span class="pill">${icon("truck")} Fast delivery</span>
-            <span class="pill">${icon("shield")} Genuine parts</span>
+            <span class="pill">${icon("cash")} ${t("perkCod")}</span>
+            <span class="pill">${icon("truck")} ${t("perkFast")}</span>
+            <span class="pill">${icon("shield")} ${t("perkGenuine")}</span>
           </div>
         </section>`}
 
         <div class="searchbox">
           ${icon("search")}
-          <input id="q" type="search" placeholder="Search parts, brands, cars…" value="${esc(filters.q)}" autocomplete="off" aria-label="Search">
+          <input id="q" type="search" placeholder="${esc(t("searchPh"))}" value="${esc(filters.q)}" autocomplete="off" aria-label="${esc(t("tabSearch"))}">
         </div>
 
-        <div class="section-title"><h2>Categories</h2>${filters.cat !== "all" ? '<button data-cat="all">Show all</button>' : ""}</div>
+        <div class="section-title"><h2>${t("categories")}</h2>${filters.cat !== "all" ? `<button data-cat="all">${t("showAll")}</button>` : ""}</div>
         <div class="cats">
-          ${CATS.map((c) => `<button class="cat ${filters.cat === c.id ? "active" : ""}" data-cat="${c.id}"><span class="ic">${icon(c.icon)}</span>${esc(c.name)}</button>`).join("")}
+          ${CATS.map((c) => `<button class="cat ${filters.cat === c.id ? "active" : ""}" data-cat="${c.id}"><span class="ic">${icon(c.icon)}</span>${esc(cName(c))}</button>`).join("")}
         </div>
 
-        <div class="section-title"><h2>Shop by car</h2></div>
+        <div class="section-title"><h2>${t("shopByCar")}</h2></div>
         <div class="chips">
-          ${["all", ...S.carBrands].map((b) => `<button class="chip ${filters.car === b ? "active" : ""}" data-car="${esc(b)}">${b === "all" ? "All cars" : esc(b)}</button>`).join("")}
+          ${["all", ...S.carBrands].map((b) => `<button class="chip ${filters.car === b ? "active" : ""}" data-car="${esc(b)}">${b === "all" ? t("allCars") : esc(carName(b))}</button>`).join("")}
         </div>
 
-        ${!focusSearch && deals.length && filters.cat === "all" && filters.car === "all" && !filters.q ? `
-          <div class="section-title"><h2>🔥 Hot deals</h2></div>
+        ${!focusSearch && deals.length && plain ? `
+          <div class="section-title"><h2>${t("hotDeals")}</h2></div>
           <div class="grid">${deals.slice(0, 4).map(productCard).join("")}</div>` : ""}
 
         <div class="section-title"><h2 id="resultsTitle">${resultsTitle()}</h2></div>
         <div id="results">${gridHTML()}</div>
+        ${focusSearch ? "" : footer()}
       </div>`;
 
     const q = $("#q");
@@ -180,44 +230,38 @@
     if (focusSearch) q.focus();
   }
 
-  function resultsTitle() {
-    const c = CATS.find((x) => x.id === filters.cat);
-    const n = filtered().length;
-    return `${c ? c.name : "All products"}${filters.car !== "all" ? " · " + filters.car : ""} (${n})`;
-  }
-
   function renderProduct(id) {
     const p = byId(id);
     if (!p) return renderNotFound();
     let qty = 1;
     const stockCls = p.stock <= 0 ? "stock-out" : p.stock < 10 ? "stock-low" : "stock-ok";
-    const stockTxt = p.stock <= 0 ? "Out of stock" : p.stock < 10 ? `Only ${p.stock} left` : "In stock";
+    const stockTxt = p.stock <= 0 ? t("outOfStock") : p.stock < 10 ? t("onlyLeft", { n: p.stock }) : t("inStock");
     const related = PRODUCTS.filter((x) => x.category === p.category && x.id !== p.id).slice(0, 4);
     app.innerHTML = `
       <div class="view">
-        <button class="back" data-back>${icon("back")} Back</button>
+        <button class="back" data-back>${icon("back", "flip")} ${t("back")}</button>
         <div class="pdp">
           ${thumb(p)}
           <div>
-            <span class="brand" style="color:var(--muted);font-weight:700;font-size:.8rem;letter-spacing:.6px;text-transform:uppercase">${esc(p.brand)} · ${esc(catOf(p).name)}</span>
-            <h1>${esc(p.name)}</h1>
+            <span class="kicker">${esc(p.brand)} · ${esc(cName(catOf(p)))}</span>
+            <h1>${esc(pName(p))}</h1>
             <div class="price">${p.oldPrice ? `<span class="old">${moneyText(p.oldPrice)}</span>` : ""}${money(p.price)}</div>
             <div class="meta">
-              <div><span>Availability</span><b class="${stockCls}">${stockTxt}</b></div>
-              <div><span>Payment</span><b>Cash on delivery</b></div>
+              <div><span>${t("availability")}</span><b class="${stockCls}">${stockTxt}</b></div>
+              <div><span>${t("payment")}</span><b>${t("cod")}</b></div>
             </div>
-            <p class="desc">${esc(p.description)}</p>
+            <p class="desc">${esc(pDesc(p))}</p>
             <div style="margin:14px 0 18px">
-              <span style="color:var(--muted);font-size:.85rem">Fits:</span>
-              <div class="fits">${p.fits.map((f) => `<span class="pill">${f === "All" ? "All cars (universal)" : esc(f)}</span>`).join("")}</div>
+              <span class="label" style="display:inline">${t("fits")}</span>
+              <div class="fits">${p.fits.map((f) => `<span class="pill">${f === "All" ? t("universal") : esc(carName(f))}</span>`).join("")}</div>
             </div>
             <div class="buybar">
-              <div class="qty"><button data-q="-1" aria-label="Less">−</button><span id="qv">1</span><button data-q="1" aria-label="More">+</button></div>
-              <button class="btn" id="addBtn" ${p.stock <= 0 ? "disabled" : ""}>${icon("cart")} Add to cart</button>
+              <div class="qty"><button data-q="-1" aria-label="-">−</button><span id="qv">1</span><button data-q="1" aria-label="+">+</button></div>
+              <button class="btn" id="addBtn" ${p.stock <= 0 ? "disabled" : ""}>${icon("cart")} ${t("addToCart")}</button>
             </div>
           </div>
         </div>
-        ${related.length ? `<div class="section-title"><h2>You may also need</h2></div><div class="grid">${related.map(productCard).join("")}</div>` : ""}
+        ${related.length ? `<div class="section-title"><h2>${t("related")}</h2></div><div class="grid">${related.map(productCard).join("")}</div>` : ""}
       </div>`;
     app.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => {
       qty = Math.max(1, Math.min(p.stock || 1, qty + Number(b.dataset.q)));
@@ -229,73 +273,78 @@
   function renderCart() {
     const lines = cartLines();
     if (!lines.length) {
-      app.innerHTML = `<div class="view"><h1 class="page-title">Your cart</h1>
-        <div class="empty"><div class="big">${icon("cart")}</div><h3>Your cart is empty</h3><p>Find the right parts for your car.</p>
-        <a href="#/" class="btn" style="max-width:260px;margin:16px auto 0">Start shopping</a></div></div>`;
+      app.innerHTML = `<div class="view"><h1 class="page-title">${t("cartTitle")}</h1>
+        <div class="empty"><div class="big">${icon("cart")}</div><h3>${t("cartEmptyT")}</h3><p>${t("cartEmptyP")}</p>
+        <a href="#/" class="btn" style="max-width:260px;margin:16px auto 0">${t("startShopping")}</a></div></div>`;
       return;
     }
-    const t = totals();
-    const left = S.freeDeliveryOver - t.subtotal;
+    const tot = totals();
+    const left = S.freeDeliveryOver - tot.subtotal;
     app.innerHTML = `
       <div class="view">
-        <h1 class="page-title">Your cart</h1>
+        <h1 class="page-title">${t("cartTitle")}</h1>
         ${lines.map(({ p, qty }) => `
           <div class="line">
             <a href="#/p/${esc(p.id)}">${thumb(p)}</a>
             <div>
-              <div class="name">${esc(p.name)}</div>
-              <div class="unit">${moneyText(p.price)} each</div>
-              <button class="remove" data-remove="${esc(p.id)}">Remove</button>
+              <div class="name">${esc(pName(p))}</div>
+              <div class="unit">${moneyText(p.price)} ${t("each")}</div>
+              <button class="remove" data-remove="${esc(p.id)}">${t("remove")}</button>
             </div>
             <div class="right">
               <b>${moneyText(p.price * qty)}</b>
-              <div class="qty"><button data-dec="${esc(p.id)}" aria-label="Less">−</button><span>${qty}</span><button data-inc="${esc(p.id)}" aria-label="More">+</button></div>
+              <div class="qty"><button data-dec="${esc(p.id)}" aria-label="-">−</button><span>${qty}</span><button data-inc="${esc(p.id)}" aria-label="+">+</button></div>
             </div>
           </div>`).join("")}
         <div class="summary">
-          <div class="r"><span>Subtotal</span><span>${moneyText(t.subtotal)}</span></div>
-          <div class="r"><span>Delivery</span><span>${t.delivery ? moneyText(t.delivery) : '<b style="color:var(--ok)">FREE</b>'}</span></div>
-          ${S.freeDeliveryOver > 0 && left > 0 ? `<div style="font-size:.8rem;color:var(--muted);margin-top:6px">Add ${moneyText(left)} more for free delivery
-            <div class="free-bar"><i style="width:${Math.min(100, (t.subtotal / S.freeDeliveryOver) * 100)}%"></i></div></div>` : ""}
-          <div class="r total"><span>Total</span><span>${moneyText(t.total)}</span></div>
+          <div class="r"><span>${t("subtotal")}</span><span>${moneyText(tot.subtotal)}</span></div>
+          <div class="r"><span>${t("delivery")}</span><span>${tot.delivery ? moneyText(tot.delivery) : `<b style="color:var(--ok)">${t("free")}</b>`}</span></div>
+          ${S.freeDeliveryOver > 0 && left > 0 ? `<div class="free-hint">${t("freeMore", { amount: moneyText(left) })}
+            <div class="free-bar"><i style="width:${Math.min(100, (tot.subtotal / S.freeDeliveryOver) * 100)}%"></i></div></div>` : ""}
+          <div class="r total"><span>${t("total")}</span><span>${moneyText(tot.total)}</span></div>
         </div>
-        <p class="note">💵 You pay in cash when your order arrives.</p>
-        <a href="#/checkout" class="btn">Checkout</a>
+        <p class="note">${t("payNote")}</p>
+        <a href="#/checkout" class="btn">${t("checkout")}</a>
       </div>`;
   }
 
   function renderCheckout() {
     if (!cartLines().length) { location.hash = "#/cart"; return; }
     const saved = store.get("customer", {});
-    const t = totals();
+    const tot = totals();
+    // keep anything the customer already typed (e.g. when switching language)
+    const draft = Object.assign({}, saved, renderCheckout.draft || {});
+    const field = (id, label, input, err) => `<div class="field"><label for="${id}">${label}</label>${input}${err ? `<div class="err">${err}</div>` : ""}</div>`;
     app.innerHTML = `
       <div class="view" style="max-width:620px;margin:0 auto">
-        <button class="back" data-back>${icon("back")} Back to cart</button>
-        <h1 class="page-title">Delivery details</h1>
+        <button class="back" data-back>${icon("back", "flip")} ${t("backToCart")}</button>
+        <h1 class="page-title">${t("deliveryDetails")}</h1>
         <form class="form" id="checkout" novalidate>
-          <div class="field"><label for="name">Full name</label><input id="name" name="name" autocomplete="name" value="${esc(saved.name)}" required><div class="err">Please enter your name</div></div>
-          <div class="field"><label for="phone">Mobile number</label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx" value="${esc(saved.phone)}" required><div class="err">Please enter a valid phone number</div></div>
+          ${field("name", t("fName"), `<input id="name" name="name" autocomplete="name" value="${esc(draft.name)}" required>`, t("eName"))}
+          ${field("phone", t("fPhone"), `<input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx" value="${esc(draft.phone)}" required>`, t("ePhone"))}
           <div class="two">
-            <div class="field"><label for="city">City</label><select id="city" name="city" required><option value="">Choose…</option>${S.cities.map((c) => `<option ${saved.city === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select><div class="err">Choose a city</div></div>
-            <div class="field"><label for="area">Area</label><input id="area" name="area" value="${esc(saved.area)}" placeholder="e.g. Nasr City"></div>
+            ${field("city", t("fCity"), `<select id="city" name="city" required><option value="">${t("choose")}</option>${S.cities.map((c) => `<option value="${esc(c.en)}" ${draft.city === c.en ? "selected" : ""}>${esc(L(c))}</option>`).join("")}</select>`, t("eCity"))}
+            ${field("area", t("fArea"), `<input id="area" name="area" value="${esc(draft.area)}" placeholder="${esc(t("phArea"))}">`)}
           </div>
-          <div class="field"><label for="address">Address</label><textarea id="address" name="address" rows="2" autocomplete="street-address" placeholder="Street, building, floor, apartment" required>${esc(saved.address)}</textarea><div class="err">Please enter your address</div></div>
-          <div class="field"><label for="car">Your car (optional)</label><input id="car" name="car" value="${esc(saved.car)}" placeholder="e.g. Hyundai Elantra 2018"></div>
-          <div class="field"><label for="notes">Notes (optional)</label><textarea id="notes" name="notes" rows="2" placeholder="Anything we should know?"></textarea></div>
+          ${field("address", t("fAddress"), `<textarea id="address" name="address" rows="2" autocomplete="street-address" placeholder="${esc(t("phAddress"))}" required>${esc(draft.address)}</textarea>`, t("eAddress"))}
+          ${field("car", t("fCar"), `<input id="car" name="car" value="${esc(draft.car)}" placeholder="${esc(t("phCar"))}">`)}
+          ${field("notes", t("fNotes"), `<textarea id="notes" name="notes" rows="2" placeholder="${esc(t("phNotes"))}">${esc(draft.notes)}</textarea>`)}
 
-          <div><label style="font-size:.85rem;font-weight:600;color:#cfd5df;display:block;margin-bottom:6px">Payment method</label>
-            <div class="pay-option"><span class="ic">${icon("cash")}</span><div><b>Cash on delivery</b><small>Pay when you receive your order</small></div></div>
+          <div><span class="label">${t("payMethod")}</span>
+            <div class="pay-option"><span class="ic">${icon("cash")}</span><div><b>${t("cod")}</b><small>${t("codSub")}</small></div></div>
           </div>
 
           <div class="summary" style="margin:0">
-            <div class="r"><span>Items (${cartCount()})</span><span>${moneyText(t.subtotal)}</span></div>
-            <div class="r"><span>Delivery</span><span>${t.delivery ? moneyText(t.delivery) : "FREE"}</span></div>
-            <div class="r total"><span>Total to pay on delivery</span><span>${moneyText(t.total)}</span></div>
+            <div class="r"><span>${t("items", { n: cartCount() })}</span><span>${moneyText(tot.subtotal)}</span></div>
+            <div class="r"><span>${t("delivery")}</span><span>${tot.delivery ? moneyText(tot.delivery) : t("free")}</span></div>
+            <div class="r total"><span>${t("totalCod")}</span><span>${moneyText(tot.total)}</span></div>
           </div>
-          <button class="btn" type="submit">Place order</button>
+          <button class="btn" type="submit">${t("placeOrder")}</button>
         </form>
       </div>`;
-    $("#checkout").addEventListener("submit", placeOrder);
+    const f = $("#checkout");
+    f.addEventListener("input", () => (renderCheckout.draft = Object.fromEntries(new FormData(f).entries())));
+    f.addEventListener("submit", placeOrder);
   }
 
   function placeOrder(e) {
@@ -306,20 +355,22 @@
     let ok = true;
     const check = (name, valid) => { f[name].closest(".field").classList.toggle("invalid", !valid); if (!valid) ok = false; };
     check("name", data.name.length >= 2);
-    check("phone", /^\+?[0-9\s-]{8,15}$/.test(data.phone));
+    check("phone", /^\+?[0-9٠-٩\s-]{8,15}$/.test(data.phone));
     check("city", !!data.city);
     check("address", data.address.length >= 5);
     if (!ok) { f.querySelector(".invalid input, .invalid select, .invalid textarea").focus(); return; }
 
     const { notes, ...customer } = data;
     store.set("customer", customer);
+    renderCheckout.draft = null;
 
-    const t = totals();
+    const tot = totals();
     const order = {
       no: "TRB-" + Date.now().toString(36).toUpperCase().slice(-6),
       date: new Date().toISOString(),
-      items: cartLines().map(({ p, qty }) => ({ id: p.id, name: p.name, price: p.price, qty })),
-      ...t, customer: data
+      lang,
+      items: cartLines().map(({ p, qty }) => ({ id: p.id, name: p.name, nameAr: p.nameAr, price: p.price, qty })),
+      ...tot, customer: data
     };
     const orders = store.get("orders", []);
     orders.unshift(order);
@@ -327,29 +378,30 @@
     cart = {}; saveCart();
 
     location.hash = "#/done/" + order.no;
-    sendWhatsApp(order);
+    window.open(waLink(order), "_blank");
   }
+
+  const itemName = (i) => (lang === "ar" && i.nameAr) || i.name;
 
   function orderMessage(o) {
     const c = o.customer;
     return [
-      `🛒 *New order ${o.no}* — ${S.name}`,
+      `🛒 *${t("mNew")} ${o.no}* — ${L(S.name)}`,
       ``,
-      ...o.items.map((i) => `• ${i.qty} × ${i.name} = ${moneyText(i.price * i.qty)}`),
+      ...o.items.map((i) => `• ${i.qty} × ${itemName(i)} = ${moneyText(i.price * i.qty)}`),
       ``,
-      `Subtotal: ${moneyText(o.subtotal)}`,
-      `Delivery: ${o.delivery ? moneyText(o.delivery) : "FREE"}`,
-      `*Total (cash on delivery): ${moneyText(o.total)}*`,
+      `${t("subtotal")}: ${moneyText(o.subtotal)}`,
+      `${t("mDelivery")}: ${o.delivery ? moneyText(o.delivery) : t("free")}`,
+      `*${t("mTotal")}: ${moneyText(o.total)}*`,
       ``,
       `👤 ${c.name}`,
       `📞 ${c.phone}`,
-      `📍 ${c.city}${c.area ? ", " + c.area : ""} — ${c.address}`,
+      `📍 ${cityLabel(c.city)}${c.area ? "، " + c.area : ""} — ${c.address}`,
       c.car ? `🚗 ${c.car}` : "",
       c.notes ? `📝 ${c.notes}` : ""
     ].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
   }
-  function waLink(o) { return `https://wa.me/${S.whatsapp}?text=${encodeURIComponent(orderMessage(o))}`; }
-  function sendWhatsApp(o) { window.open(waLink(o), "_blank"); }
+  const waLink = (o) => `https://wa.me/${S.whatsapp}?text=${encodeURIComponent(orderMessage(o))}`;
 
   function renderDone(no) {
     const o = store.get("orders", []).find((x) => x.no === no);
@@ -357,38 +409,40 @@
     app.innerHTML = `
       <div class="view success">
         <div class="check">${icon("check")}</div>
-        <h1>Order placed!</h1>
-        <p>Thank you, ${esc(o.customer.name.split(" ")[0])}. We'll call you on ${esc(o.customer.phone)} to confirm.<br>Pay <b style="color:var(--text)">${moneyText(o.total)}</b> in cash when it arrives.</p>
+        <h1>${t("orderPlaced")}</h1>
+        <p>${t("thanks", { name: esc(o.customer.name.split(" ")[0]), phone: `<bdi>${esc(o.customer.phone)}</bdi>` })}<br>
+           ${t("payOnArrival", { amount: `<b style="color:var(--text)">${moneyText(o.total)}</b>` })}</p>
         <div class="order-no">${esc(o.no)}</div>
         <div class="stack">
-          <a class="btn wa" href="${waLink(o)}" target="_blank" rel="noopener">${icon("wa")} Send order on WhatsApp</a>
-          <p class="note" style="margin:0">If WhatsApp didn't open, tap the button above to send us your order.</p>
-          <a class="btn ghost" href="#/">Continue shopping</a>
+          <a class="btn wa" href="${waLink(o)}" target="_blank" rel="noopener">${icon("wa")} ${t("sendWa")}</a>
+          <p class="note" style="margin:0">${t("waHint")}</p>
+          <a class="btn ghost" href="#/">${t("continueShopping")}</a>
         </div>
       </div>`;
   }
 
   function renderOrders() {
     const orders = store.get("orders", []);
-    app.innerHTML = `<div class="view"><h1 class="page-title">My orders</h1>
+    const fmt = (d) => new Date(d).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+    app.innerHTML = `<div class="view"><h1 class="page-title">${t("myOrders")}</h1>
       ${orders.length ? orders.map((o) => `
         <div class="order">
-          <div class="top"><b>${esc(o.no)}</b><span class="status">Cash on delivery</span></div>
-          <div class="items">${o.items.map((i) => `${i.qty} × ${esc(i.name)}`).join("<br>")}</div>
-          <div class="bottom"><span>${new Date(o.date).toLocaleString()}</span><b>${moneyText(o.total)}</b></div>
-          <a href="${waLink(o)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px;color:#25d366;font-weight:600;font-size:.85rem">Ask about this order on WhatsApp →</a>
+          <div class="top"><b>${esc(o.no)}</b><span class="status">${t("cod")}</span></div>
+          <div class="items">${o.items.map((i) => `${i.qty} × ${esc(itemName(i))}`).join("<br>")}</div>
+          <div class="bottom"><span>${fmt(o.date)}</span><b>${moneyText(o.total)}</b></div>
+          <a class="wa-link" href="${waLink(o)}" target="_blank" rel="noopener">${t("askWa")}</a>
         </div>`).join("") : `
-        <div class="empty"><div class="big">${icon("receipt")}</div><h3>No orders yet</h3><p>Your orders will appear here.</p>
-        <a href="#/" class="btn" style="max-width:260px;margin:16px auto 0">Start shopping</a></div>`}
+        <div class="empty"><div class="big">${icon("receipt")}</div><h3>${t("noOrdersT")}</h3><p>${t("noOrdersP")}</p>
+        <a href="#/" class="btn" style="max-width:260px;margin:16px auto 0">${t("startShopping")}</a></div>`}
     </div>`;
   }
 
   function renderNotFound() {
-    app.innerHTML = `<div class="view empty"><div class="big">${icon("search")}</div><h3>Page not found</h3><a href="#/" class="btn" style="max-width:260px;margin:16px auto 0">Go home</a></div>`;
+    app.innerHTML = `<div class="view empty"><div class="big">${icon("search")}</div><h3>${t("notFound")}</h3><a href="#/" class="btn" style="max-width:260px;margin:16px auto 0">${t("goHome")}</a></div>`;
   }
 
   /* ---------- Router ---------- */
-  function route() {
+  function route(keepScroll) {
     const [, page, arg] = (location.hash || "#/").split("/");
     const tab = { "": "home", search: "search", cart: "cart", checkout: "cart", orders: "orders", done: "orders" }[page] || "home";
     document.querySelectorAll(".tabbar a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
@@ -402,27 +456,34 @@
       case "orders": renderOrders(); break;
       default: renderNotFound();
     }
-    if (page !== "search") window.scrollTo(0, 0);
+    if (keepScroll !== true && page !== "search") window.scrollTo(0, 0);
   }
 
   /* ---------- Global clicks ---------- */
   document.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-add],[data-cat],[data-car],[data-inc],[data-dec],[data-remove],[data-back]");
-    if (!t) return;
-    const d = t.dataset;
+    const el = e.target.closest("[data-add],[data-cat],[data-car],[data-inc],[data-dec],[data-remove],[data-back]");
+    if (!el) return;
+    const d = el.dataset;
     if (d.add) { e.preventDefault(); addToCart(d.add); }
-    else if (d.cat) { filters.cat = filters.cat === d.cat ? "all" : d.cat; rerenderHome(); }
-    else if (d.car) { filters.car = d.car; rerenderHome(); }
+    else if (d.cat) { filters.cat = filters.cat === d.cat ? "all" : d.cat; rerender(); }
+    else if (d.car) { filters.car = d.car; rerender(); }
     else if (d.inc) { setQty(d.inc, cart[d.inc] + 1); renderCart(); }
     else if (d.dec) { setQty(d.dec, cart[d.dec] - 1); renderCart(); }
     else if (d.remove) { setQty(d.remove, 0); renderCart(); }
     else if ("back" in d) { history.length > 1 ? history.back() : (location.hash = "#/"); }
   });
-  function rerenderHome() {
+  function rerender() {
     const y = window.scrollY;
-    renderHome(location.hash === "#/search");
+    route(true);
     window.scrollTo(0, y);
   }
+
+  $("#langBtn").addEventListener("click", () => {
+    lang = lang === "ar" ? "en" : "ar";
+    store.set("lang", lang);
+    applyLang();
+    rerender();
+  });
 
   /* ---------- PWA install ---------- */
   let deferredPrompt;
@@ -443,9 +504,8 @@
   }
 
   /* ---------- Start ---------- */
-  $("#storeName").textContent = S.name;
-  document.title = `${S.name} — Car Parts & Accessories`;
-  window.addEventListener("hashchange", route);
+  window.addEventListener("hashchange", () => route());
+  applyLang();
   saveCart();
   route();
 })();
