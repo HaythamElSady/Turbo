@@ -8,7 +8,7 @@ window.STORE = {
 
   // Your WhatsApp number in international format, digits only.
   // Example for Egypt: 201001234567  (country code 20 + number without the first 0)
-  whatsapp: "201000000000",
+  whatsapp: "201000998277",
 
   // Your Facebook page
   facebook: "https://www.facebook.com/Turbo.Auto.Service.22",

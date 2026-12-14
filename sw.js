@@ -1,6 +1,6 @@
 /* Service worker: makes the app installable and work offline.
    When you change files, bump the version number below so phones get the update. */
-const VERSION = "turbo-v2";
+const VERSION = "turbo-v3";
 const FILES = [
   "./", "index.html", "css/style.css", "js/config.js", "js/products.js", "js/app.js",
   "js/i18n.js", "manifest.webmanifest", "images/logo.png", "icons/icon-192.png", "icons/icon-512.png"
